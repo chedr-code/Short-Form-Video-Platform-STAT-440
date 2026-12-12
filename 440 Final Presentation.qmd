@@ -1,0 +1,384 @@
+---
+title: "Who Engages and Why: Demographics, Content, and Filter Bubbles on a Short-Form Video Platform"
+subtitle: "STAT 440: Statistical Data Management"
+author: "Masha Omelchak"
+institute: "University of Illinois Urbana-Champaign"
+date: today
+date-format: long
+format:
+  revealjs:
+    theme: serif
+    include-in-header:
+      text: |
+        <style>
+        .reveal .title { font-size: 1.6em; }
+        .reveal .subtitle { font-size: 1em; }
+        .reveal .quarto-title-author-name { font-size: 0.8em; }
+        </style>
+    
+editor: visual
+---
+
+```{r setup}
+#| include: false
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE)
+library(tidyverse)
+options(timeout = 600)
+ 
+interactions_clean = tryCatch(
+  read_csv("https://uofi.box.com/shared/static/gftjadexab9l0zy5j19tiqur4i30dm06.csv"),
+  error = function(e) read_csv("interactions_clean.csv"))
+video_categories = tryCatch(
+  read_csv("https://uofi.box.com/shared/static/bghpq5h43sntygaodb0y91ndary1p3uc.csv"),
+  error = function(e) read_csv("video_categories.csv"))
+ 
+interactions_clean = interactions_clean |>
+  mutate(any_action = if_any(c(cvm_like, comment, follow, collect, forward, hate), ~ .x))
+ 
+user_eng = interactions_clean |>
+  group_by(user_id, gender, age_group, city_level) |>
+  summarise(views = n(),
+            completion = mean(completion, na.rm = TRUE),
+            replayed = mean(replayed, na.rm = TRUE),
+            quick_skip = mean(quick_skip, na.rm = TRUE),
+            any_action = mean(any_action, na.rm = TRUE), .groups = "drop")
+```
+
+## Why Short-Form Content?
+
+::: {style="font-size: 0.7em;"}
+Short-form content, typically under 60 seconds, has reshaped the social media landscape in the past decade through platforms like TikTok (Douyin), YouTube Shorts and Instagram Reels.
+
+Nowadays short-form content is expanding to legacy streaming platforms like Netflix, and even to news publications like The New York Times (Sevilla; Ponsford).
+:::
+
+![](440%20Final%20Presentation_files/evolution.png){fig-align="center" width="70%"}
+
+## What Is Special About the Format?
+
+::: {style="font-size: 0.6em;"}
+The appeal doesn't exclusively stem from the content's length, but also from its personalized recommendation feeds.
+
+The algorithm learns through explicit user interactions (like, save, share, dislike) and implicit signals (watch time, quick skips, replays).
+
+Videos are tagged and hierarchically categorized. Combined with user data such as location, gender and age, platforms can personalize their recommendations even further.
+:::
+
+![](440%20Final%20Presentation_files/inter_pic.png){fig-align="center" width="550"} [Source: Shang et al.]{style="font-size: 0.4em;"}
+
+## Why Does Short-Form Engagement Matter?
+
+::: {style="font-size: 0.9em;"}
+- **Our attention is the product:** feeds decide which videos get seen and by whom
+- **Engagement may differ across viewer groups:** who watches most fully, and who skips?
+- **Personalization has trade-offs:** does a narrower feed (a "filter bubble") go with more engagement?
+- **Real behavior at scale:** likes, follows and watch time from thousands of real users, not synthesized data
+:::
+
+## Research Questions
+
+::: {style="font-size: 1em;"}
+1.  How does engagement differ by gender, age and location?
+2.  Is the variety of content a user sees (the "filter bubble"¹) related to their level of engagement?
+:::
+
+<hr>
+
+::: aside
+¹ Filter bubble: personalization that narrows the variety of content a user is shown (Pariser, 2011).
+:::
+
+## Data Source
+
+::: {style="font-size: 0.85em;"}
+- [***Short-video dataset, Tsinghua University***](https://github.com/tsinghua-fib-lab/ShortVideo_dataset) (Shang et al., 2025)
+- Real viewing on Kuaishou, a Chinese public short-video platform
+- A pool of 153,561 videos from 81,870 creators
+- 10,000 paid volunteers aged 20+, logged through a phone proxy app
+- Informed consent supervised by Tsinghua University's ethics committee, IDs hashed, locations at city level
+- Only the first week of a six-month collection is public (September 16–22, 2022)
+:::
+
+## Data Size and Variables
+
+::: {style="font-size: 0.75em;"}
+- After cleaning data had 129,483 views, 6,654 users, 31,496 videos and 23,243 creators
+- Each viewing is repeated per tag and category level, so the raw data has 794,242 rows and 32 columns
+
+| Group             | Variables                                    |
+|-------------------|----------------------------------------------|
+| Implicit behavior | watch time, video duration                   |
+| Explicit behavior | like, comment, follow, save, share, dislike  |
+| Video             | 3-level category, tags, title                |
+| Creator           | creator ID, follower count                   |
+| User              | gender, age, city, city tier, community type |
+| Time              | exposure time (China Standard Time)          |
+:::
+
+## Data Limitations
+
+::: {style="font-size: 0.9em;"}
+- Volunteers were paid, and users under 20 are excluded
+- Not a random sample, and 46% of users are 50+
+- Only one week is public, so no long-term trends or seasonality
+- Locations are generalized to the city level, community type is unknown for 36% of users
+- Tags and locations are machine-translated
+- The raw data contained 104,519 exact duplicate rows!
+:::
+
+## Data Extraction
+
+::: {style="font-size: 0.85em;"}
+Interaction dataset: user, video and creator data (CSV) with all non-numeric data in Chinese
+
+Categories dataset: Chinese-to-English category labels, joined on category_id as the key
+
+Titles: English titles for 31,496 videos, scraped from one .txt file per video
+
+Tags, cities, community type and city level: no translations provided; English lookup tables built with `polyglotr` (Google Translate)
+:::
+
+<hr>
+
+::: {style="font-size: 0.7em;"}
+[Box link with all extracted and cleaned files](https://uofi.box.com/s/u1ilsx7zud9kdz1zcoac88sefz6k99fs)
+:::
+
+## Transforming: Translation
+
+::: {style="font-size: 0.8em;"}
+- Tags, cities, city tiers and community types were not provided English version by the University
+- Translated only unique values with Google Translate in chunks of 100, saving after each chunk, so failed requests could be retried and runs could resume
+- Lookup tables were joined back to replace the Chinese text
+- 26,355 Chinese tags were machine translated into 25,449 English tags successfully. Some city names were translated literally by hand due to formatting and literary misdocumentation.
+:::
+
+## Transforming: Cleaning
+
+::: {style="font-size: 0.65em;"}
+| Issue | Fix |
+|------------------------------------|------------------------------------|
+| 189 empty rows added by full joins | Removed rows with no user or video |
+| Duplicate category columns from joins | Verified identical, kept one copy |
+| 105,410 exact duplicate rows in raw data | Removed |
+| Unix timestamps | Converted to China Standard time |
+| Inconsistent log date and hour fields | Dropped and date + hour taken from the exact timestamp |
+| Missing community type (36% of users) | Kept as "unknown" |
+:::
+
+<hr>
+
+::: {style="font-size: 0.6em;"}
+City tier encoded 0 = new first-tier, 1 = first-tier, 2–5 = second- to fifth-tier
+:::
+
+## Transforming: One Row per Viewing
+
+::: {style="font-size: 0.75em;"}
+- The data repeats each viewing once per tag and category tag
+- Counting engagement on raw rows would over-count videos with many tags
+- The cleaned data (688,643 rows) was split into three tables:
+
+| Table | One row per | Used for |
+|------------------------|------------------------|------------------------|
+| `interactions_clean` | viewing (user, video, time): 129,483 | all engagement analysis |
+| `video_tags` | video–tag pair | tag analysis |
+| `video_categories` | video–category pair | category and filter-bubble analysis |
+:::
+
+## Feature Engineering: Measuring Engagement
+
+::: {style="font-size: 0.65em;"}
+| Measure | Definition | Overall |
+|------------------------|------------------------|------------------------|
+| Completion | watch time ÷ duration (capped at 1) | mean 46.8% |
+| Finished | watched to the end | 29.1% of viewings |
+| Replayed | watched more than 1.5× the video's length | 9.1% |
+| Quick skip | swiped away \< 3 seconds | 20.7% |
+| Explicit action | like, comment, follow, save, share or dislike | 22.4% of users |
+| Feed diversity | share of the 36 top-level categories a user saw | per user |
+:::
+
+<hr>
+
+::: {style="font-size: 0.6em;"}
+Videos loop automatically, so 28% of watch times exceed the video's length. All measures are averaged per user, so active users don't outweigh the rest.
+:::
+
+## Loading
+
+::: {style="font-size: 0.85em;"}
+- Final tables saved as .rds (keeps time zones and factor order) and .csv (for sharing), uploaded to Box
+- Translation lookups and scraped titles saved separately, so the \~7-hour pipeline never needs to be rerun
+- City coordinates matched for 86% of users for the app's map
+- The same files are used in the Shiny App, these slides and the research paper
+:::
+
+<hr>
+
+::: {style="font-size: 0.75em;"}
+Code and files: [GitHub repository](https://github.com/chedr-code/Short-Form-Video-Platform-STAT-440)
+:::
+
+## Visualizations: The Shiny App
+
+::: {style="font-size: 0.85em;"}
+- **Overview:** the project and its main findings
+- **Data Explorer:** searchable catalogue of videos, filtered by category and ranked by views, completion, likes or saves
+- **Results/Findings:** engagement by age, gender, city tier or community type, plus feed diversity
+- **Map:** users by city, with gender, age, engagement and top categories on hover
+:::
+
+<hr>
+
+::: {style="font-size: 0.75em;"}
+Live app: [Try it out here!](https://01a26798-5796-780e-7d2e-6ba84266cb15.share.connect.posit.cloud/)
+:::
+
+## Explicit Engagement Is Rare
+
+::: {style="font-size: 0.7em;"}
+Only 22.4% of users took any explicit action at all and more than half of all actions were likes.
+:::
+
+```{r}
+#| fig-height: 3.2
+#| fig-width: 8
+interactions_clean |>
+  summarise(Likes = sum(cvm_like), Saves = sum(collect), Follows = sum(follow),
+            Comments = sum(comment), Shares = sum(forward), Dislikes = sum(hate)) |>
+  pivot_longer(everything(), names_to = "action", values_to = "total") |>
+  mutate(pct = round(100 * total / sum(total), 1)) |>
+  ggplot(aes(x = pct, y = reorder(action, pct))) +
+  geom_col(fill = "dodgerblue4") +
+  geom_text(aes(label = paste0(pct, "%")), hjust = -0.15, size = 4) +
+  scale_x_continuous(expand = expansion(mult = c(0, 0.12))) +
+  labs(x = "Share of all explicit actions (%)", y = NULL) +
+  theme_minimal(base_size = 14) +
+  theme(panel.grid = element_blank())
+```
+
+## Age matters the most 
+
+::: {style="font-size: 0.7em;"}
+Users 50 and older watch more of each video, replay about 40% more and skip less. The split is at age 50, and explicit actions don't differ by age.
+:::
+
+```{r}
+#| fig-height: 3.6
+#| fig-width: 9
+user_eng |>
+  group_by(age_group) |>
+  summarise(across(c(completion, quick_skip, replayed, any_action), mean)) |>
+  pivot_longer(-age_group, names_to = "metric", values_to = "rate") |>
+  mutate(metric = factor(metric, levels = c("completion", "quick_skip", "replayed", "any_action"),
+                         labels = c("Avg. completion", "Quick skip", "Replayed", "Any explicit action"))) |>
+  ggplot(aes(x = age_group, y = rate, group = metric)) +
+  geom_line(color = "dodgerblue4") +
+  geom_point(color = "dodgerblue2") +
+  facet_wrap(~ metric, nrow = 1, scales = "free_y") +
+  scale_y_continuous(labels = scales::percent) +
+  labs(x = "Age group", y = NULL) +
+  theme_minimal(base_size = 12) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+```
+
+## Location
+
+::: {style="font-size: 0.75em;"}
+- Rural and town users engage more fully than urban users
+- Second tier cities have the highest completion and replay rates while frist tier cities the lowest
+- First-tier cities also have the youngest users, so location was re-tested controlling for age and the effects held for completion and replays
+- Location is not related to explicit actions
+- Age and location together explain \< 1% of the differences between individual users
+:::
+
+## Gender has almost no difference
+
+::: {style="font-size: 0.75em;"}
+| Measure                   | Women | Men   | p-value |
+|---------------------------|-------|-------|---------|
+| Completion                | 48.4% | 47.9% | 0.438   |
+| Finished                  | 32.1% | 31.6% | 0.443   |
+| Replayed                  | 10.8% | 10.3% | 0.166   |
+| Quick Skip (\< 3 seconds) | 22.8% | 21.2% | 0.004   |
+| Ever liked a video        | 15.7% | 13.3% | 0.044   |
+| Ever saved a video        | 6.8%  | 5.2%  | 0.049   |
+:::
+
+::: {style="font-size: 0.7em;"}
+Women are more selective, they like and save slihgtly more video while also skipping marginally more.
+:::
+
+## The Filter Bubble
+
+::: {style="font-size: 0.7em;"}
+Users who interacted saw twice as many categories also saw twice as many videos.
+
+At the same viewing level, the difference disappears:
+:::
+
+::: {style="font-size: 0.7em;"}
+| Videos watched | Interacted   | Never interacted |
+|----------------|--------------|------------------|
+| 1–10           | 4 categories | 3 categories     |
+| 11–20          | 8            | 8                |
+| 21–40          | 12           | 12               |
+| 41+            | 18           | 18               |
+:::
+
+::: {style="font-size: 0.7em;"}
+Doubling views adds about 3 more categories and interacting adds less than one fifth of a category.
+:::
+
+## Implications
+
+::: {style="font-size: 0.85em;"}
+- Engagement happens through passive watching rather than physical interactions, so measuring only likes and shares misses most of what users do
+- Rural users and those 50 or older are a particularly attentive audience, even though they don't like or comment more
+- Over one week, a user's feed variety depends on how much they watch not on whether they interact
+- Demographic differences are real but small, real user engagement factors lay beyond simple categorical splits
+:::
+
+## Recommendations
+
+::: {style="font-size: 0.85em;"}
+- **Platforms and researchers:** treat implicit signals (completion, replays, skips) as the main engagement measure
+- **Weigh positive and negative signals differently:** users are more likely to engage positively rather than negatively with the content
+- **Creators and advertisers:** older and rural viewers watch more attentively and longer, don't simply focus on likes and shares as methods of engagement measures
+- **Filter-bubble research:** use longer observation periods and finer measures of content similarity
+:::
+
+## Future Work
+
+::: {style="font-size: 0.85em;"}
+- Collect beyond one week of user intearction to see whether feeds narrow over time
+- Include users under 20 and volunteers outside of Northern China
+- Get a more representative, unpaid user sample that reflect casual platform usage
+- Measure diversity within cateogires not just across them
+- Classify content by purpose ( e.g., entertainment, education, commercial) to study what kind of content drives engagement
+:::
+
+## 
+
+::: {style="font-size: 0.9em;"}
+Masha Omelchak
+
+STAT 440: Statistical Data Management, University of Illinois Urbana-Champaign
+
+Shiny app: [Link](https://01a26798-5796-780e-7d2e-6ba84266cb15.share.connect.posit.cloud/)
+
+Code and data: [GitHub repository](https://github.com/chedr-code/Short-Form-Video-Platform-STAT-440)
+:::
+
+::: {style="font-size: 0.6em;"}
+**References:**
+
+Pariser, E. (2011). *The Filter Bubble*. Penguin Press.
+
+Ponsford, D. (2025). How TikTok inspired the New York Times vertical video strategy. *Press Gazette*. ·
+
+Sevilla, G. (2026). Vertical, short-form video's next growth phase. *Emarketer*.
+
+Shang, Y., et al. (2025). A large-scale dataset with behavior, attributes, and content of mobile short-video platform. *Companion Proceedings of the ACM Web Conference 2025*.
+:::

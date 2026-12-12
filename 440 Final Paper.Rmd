@@ -1,0 +1,338 @@
+---
+output:
+  pdf_document: 
+    fig_crop: false
+  html_document:
+    toc: true
+fontsize: 11.5pt
+fontfamily: mathptmx
+geometry: margin=1in
+header-includes:
+  - \usepackage{float}
+---
+
+\thispagestyle{empty}
+\vspace*{\fill}
+\begin{center}
+{\LARGE \textbf{Who Engages and Why: Demographics, Content, and Filter Bubbles on a Short-Form Video Platform}}\\[1.5em]
+{\large Masha Omelchak}\\[0.5em]
+STAT 440: Statistical Data Management\\
+University of Illinois Urbana-Champaign\\[0.5em]
+December 12, 2026
+\end{center}
+\vspace*{\fill}
+\newpage
+\setcounter{page}{1}
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE, fig.pos = "H")
+```
+
+```{r html-title, echo=FALSE, results='asis'}
+if (knitr::is_html_output()) {
+  cat("# Who Engages and Why: Demographics, Content, and Filter Bubbles on a Short-Form Video Platform\n\n",
+      "**Masha Omelchak**  \n",
+      "STAT 440: Statistical Data Management  \n",
+      "University of Illinois Urbana-Champaign  \n",
+      "December 12, 2026\n\n",
+      "---\n\n")
+}
+```
+
+## Brief Summary
+
+This paper uses a Tsinghua University large-scale mobile short-form video platform dataset to tackle two questions:
+
+1.  How does engagement differ by gender, age and location?
+2.  How does the “filter bubble” relate to the level of user engagement?
+
+The data spans a week (September 16 to September 22, 2022) of 6,654 paid volunteers (aged 20+) implicit and explicit interactions with a real short-form Chinese video platform, Kuaishou. After cleaning, the public dataset consist of 129,483 views, 31,496 videos and 23,242 creators. Non-numeric data is provided in Chinese and was translated though university server scraping and machine translation. Engagement was measured explicitly (like, dislike, save, comment, and share) as well as implicitly (completion, replay, and quick skip rates ). Group differences were tested suing t-tests, chi-square tests , ANOVA, Tukey's pairwise comparisons and Kruskal-Wallis tests. Additionaly, the filter bubble was modeled with linear regression on interaction status (active/pasive) and videos watched.
+
+Explicit engagement is rare, as only 22.4% of users ever interacted actively with the platform. Users were more eager to positively interact with the content (like) rather than negatively (dislike). Age was the strongest factor, with users 50 and older watching and replaying more videos ,while skipping less. Rural and small town users engaged more attentively with the platform, while men and women engaged almost identically. The filter bubble depended almost completely on the watch time rather than engagement levels, so there is no evidence for shrinkage of content uses see within the observed week.
+
+## Introduction
+
+Short-form content, typically under 60 seconds, has reshaped the social media landscape in the past decade through platforms like TikTok (Douyin), YouTube Shorts and Instagram Reels. Nowadays expanding to legacy streaming sites like Netflix and even news publications like The New York Times (Sevilla; Ponsford). The short-video appeal doesn’t exclusively stem from its length, but rather its personalized, rapidly adoptable recommendation feeds. The algorithm learns through explicit user interactions (like, save, forward, hate) and implicit signals (watch time, quick skip, repeat). Videos are tagged and hierarchically categorized, combined with user data such as location, gender and age platforms are able to personalize their recommendations even further. 
+
+This paper uses a large-scale short-form video dataset published by the Tsinghua University to explore what drives user engagement and how it differs across user demographics. Additionally, the paper examines the “filter bubble” (Pariser, 2011), the idea that content personalization reduces the variance of content seen by a user. In this paper I measure engagement using explicit and implicit user input, answering the following questions: 
+
+1.  How does engagement differ by gender, age and location? 
+
+2.  How does the “filter bubble” relate to the level of user engagement?
+
+## Data
+
+### Data source
+
+The data for this project comes from the short-video dataset published by Tsinghua University ([GitHub repository](https://github.com/tsinghua-fib-lab/ShortVideo_dataset); Shang et al., 2025). It contains demographic and geographic user attributes, implicit and explicit user behavior, video descriptions, and video creator information. The videos utilized in this experiment were scraped from Kuaishou, a real, public short-video platform.
+
+### Collection methods
+
+Tsinghua University recruited 10,000 paid volunteers aged 20 and older, who were asked to install a proxy app on their phones that recorded their video interactions. On this platform a pool of 153,561 videos from 81,870 creators was available to these users. Although the study ran for six months, only the first week of interaction has been publicly released. Tsinghua's documentation claims that all participants gave informed consent, and data collection was supervised by Tsinghua University's ethics committee. User, video, and creator IDs are hashed to protect privacy, and locations are reported only at the general level.
+
+The public dataset covers one week, from September 16 to September 22, 2022. After cleaning, it contains 129,483 views by 6,654 users of 31,496 videos from 23,242 creators. The raw data consists of 794,242 rows and 32 columns because each viewing is repeated once for every combination of the video's tags and category levels.
+
+### Variables
+
+| Group | Variables | Description |
+|----|----|----|
+| Implicit behavior | watch time, video duration | Seconds watched and video length. Time-contingent columns were used to derive completion, finishing, replays and quick skips rates |
+| Explicit behavior | like, comment, follow, save, share, dislike | Whether the user took each action per viewing. These columns are Boolean. |
+| Video | category (3 levels), tags, title | Researchers manually assigned category hierarchy and English titles. Tags were user created and scraped |
+| Creator | creator ID, follower count | Hashed creator ID and number of followers |
+| User | gender, age, city, city tier, community type | Demographics and location (city tier from new first-tier to fifth-tier,community type rural, town or urban) |
+| Time | exposure time | Date and time each video was shown. Formatted in China Standard Time |
+
+: Main variables in the raw dataset.
+
+### Limitations
+
+This data excludes users under 20, which misses a large, vulnerable demographic of children and teens. Additionally, volunteers were paid to participate, so their viewing might now be reflective of how people use similar short-form content platforms casually. Participants are also not a random sample, and this sample skews older than typical short-video audiences with 46% of users being 50 and older. Because only one week is public, long-term trends, seasonality, and how recommendations change over time cannot be observed. Locations are generalized to the city level, so no neighborhood-level analysis is possible, and community type is unknown for about 36% of users.
+
+Finally, tags, city names, city tiers and community types were machine-translated from Chinese with Google Translate through the polyglotr package. Machine translation reduced the number of distinct tags from 26,355 Chinese tags to 25,449 English tags. Some merged tags may have been localized expressions or slang with different meanings in Chinese, so tag-level results reflect the translated labels rather than the original tags. Some city names were also translated literally and were corrected manually for the app's map feature.
+
+## Methods
+
+### ETL methods
+
+The interaction data, which includes user, video and creator information, was downloaded from the Tsinghua University GitHub repository. Since the university's sever is password protected, all mentioned data is avalible on Box for reproducibility, along with translated lookup tables. All non-numeric data is provided in Chinese, with English video titles published by the university as one text file per video, so they were scraped using authenticated requests built from each video's ID. 31,496 requests were sent in parallel chunks of 1,000, which reduced the processing time from over two hours to about 40 minutes.
+
+Six category IDs appeared twice in a single category with identical values, so these duplicates were removed before joining. English translations of tags, city names, city tiers and community types were not provided, so each variable's unique values were machine-translated with Google Translate through the `polyglotr` package, and the resulting lookup tables were joined back to the data. The machine-translated process spanned 6 hours, even after requests were sent in parallel chunks.
+
+Duplicate category columns created by the joins were consolidated. During the verification process, it was discovered that the raw data contained 104,519 exact duplicate rows, and translation and lower casing created 891 more. All duplicates were removed. exposure time stamps were converted to China Standard Time, and their range was confirmed to match the September 2022 collection week. City tier was encoded as 0 (new first-tier), 1 (first-tier) and 2–5 (second-through fifth-tier), missing community types were labeled "unknown," and all text fields were mutated into lowercase.
+
+Because each viewing appears once for every combination of its video's tags and category levels, the cleaned long-format table has 688,643 rows. Three tables were created: one row per viewing, one row per tag and one row per category.
+
+The final tables were saved as .rds and as .csv files using write_csv and saveRDS, and uploaded to Box. The translation lookups and scraped titles were saved separately so the time consuming pipeline never needs to be rerun. The cleaned files are used by this paper, Shiny app and slides.
+
+For the app's map, city coordinates were taken from the maps package and matched to 86% of users. Several city names had been translated literally and were corrected manually.
+
+### Feature engineering
+
+Engagement was measured in two ways: Implicit and Explicit. Implicit engagement comes from watch time relative to the video's length:
+
+- Completion is watch time divided by video duration.
+- Finished is watch time at least as long as the video.
+- Replayed is watch time more than 1.5 times the video's length. Since the platform loops videos automatically, nearly every viewing that reached the end continued past it. A replay was defined as staying through at least half of a second loop. Infinite scroll and infinite loops are major features of short-form video platforms.
+- Quick skip counts as a watch time under 3 seconds (3-second marketing rule).
+
+Explicit engagement comes from physical button presses likes, comments, follows, saves, shares and dislikes. Each recorded as TRUE/FALSE per viewing, plus an indicator for whether the user took any explicit action at all.
+
+All measures were averaged per user to account for power users and passive watchers. Viewing-level averages would be dominated by a few very active users, with 20 explicit interaction being the maximum a single user took that week . Age was grouped into 10-year bins. Filter bubble was defined as the number of distinct top-level categories a user saw, divided by the overall 36 top-level categories on the platform.
+
+### Statistical methods
+
+All tests used a $\alpha$ = 0.05, with the user as the unit of analysis. Gender differences in implicit engagement rates were tested with Welch two-sample t-tests to avoid assumptions of homoscedasticity. Whether a user ever took an explicit action is a y/n outcome, so gender differences in explicit engagement were tested with chi-square tests of independence and with a Holm correction when the six action types were tested separately.
+
+Differences across age groups, city tiers and community types were tested with one-way ANOVA, followed by Tukey's Pairwisee comparisons. Since explicit-action rates are mostly zero and highly skewed, those results were confirmed with the Kruskal–Wallis test. First-tier cities had younger users than other tiers, and age was strongly related to engagement, location effects were re-tested with age held as a constant.
+
+### Modeling techniques
+
+Filter-bubble proportion was compared between users who did and did not take any explicit action using Wilcoxon test. Active users also tend to watch more videos and were exposed to more categories, so feed diversity was then modeled with a linear regression on log(videos watched) and interaction status. The log transformation accounts for the strong right skew in viewing volume. Box plot visualization was used to observe grouped users by viewing volume and median feed diversity was compared within each group.
+
+```{r data}
+library(tidyverse)
+options(timeout = 6000)
+
+#Local file options and BOX link options since library wifi would block R connecting to BOX for some reason (???)
+
+clean = read_csv("https://uofi.box.com/shared/static/qyfksudk1ehac9lp5zpa51z22nr1kvxk.csv")
+#clean = read.csv("C:/Users/omelc/OneDrive/UIUC/1st Year 1st Semester/STAT 440/440 FINAL CLEAN/clean_dataset.csv")
+clean = clean |> mutate(any_action = if_any(c(cvm_like, comment, follow, collect, forward, hate), ~ .x))
+
+interactions_clean = read_csv("https://uofi.box.com/shared/static/gftjadexab9l0zy5j19tiqur4i30dm06.csv")
+#interactions_clean = read_csv("C:/Users/omelc/OneDrive/UIUC/1st Year 1st Semester/STAT 440/440 FINAL CLEAN/interactions_clean.csv")
+interactions_clean = interactions_clean |>
+  mutate(any_action = if_any(c(cvm_like, comment, follow, collect, forward, hate), ~ .x))
+
+users = interactions_clean |> group_by(user_id, gender, age, age_group, community_type, city, city_level) |>
+  summarise(views = n(),
+            avg_completion = mean(completion, na.rm = TRUE),
+            finish_rate = mean(finished, na.rm = TRUE),
+            replay_rate = mean(replayed, na.rm = TRUE),
+            skip_rate = mean(quick_skip, na.rm = TRUE),
+            action_rate = mean(any_action, na.rm = TRUE), 
+            .groups = "drop")
+
+user_eng = interactions_clean |>
+  group_by(user_id, gender) |>
+  summarise(completion = mean(completion, na.rm = TRUE), 
+            finished = mean(finished, na.rm = TRUE),
+            replayed = mean(replayed, na.rm = TRUE), 
+            quick_skip = mean(quick_skip), like = mean(cvm_like),
+            comment = mean(comment), 
+            follow = mean(follow), 
+            collect = mean(collect),
+            forward = mean(forward), 
+            any_action = mean(any_action), 
+            hate = mean(hate), 
+            .groups = "drop")
+
+user_eng = user_eng |> left_join(select(users, user_id, age, age_group, city_level, community_type), by = "user_id")
+
+user_city = user_eng |> filter(!is.na(city_level)) |>
+  mutate(city_level = factor(city_level, levels = 0:5, labels = c("New 1st", "1st", "2nd", "3rd", "4th", "5th")))
+
+total_cats = clean |> filter(category_level == 1) |> 
+  pull(category_id) |>
+  n_distinct() #36 categories total 
+
+filter_bubble = clean |> filter(category_level == 1) |> 
+  group_by(user_id) |> summarise(
+  n_categories = n_distinct(category_id),
+  n_interacted = n_distinct(category_id[any_action]),
+  filter_bubble = n_categories / total_cats) |>
+  left_join(select(users, user_id, views, gender, city_level, community_type), by = "user_id")
+
+bubble_users = filter_bubble |> mutate(group = if_else(n_interacted > 0, "Interacted", "Never interacted"))
+```
+
+## Results
+
+### Engagement overview
+
+Over the week only 22.4% of the 6,654 users explicitly engaged with the content. Of all explicit actions, likes made up 56.6%, followed by saves, while dislikes accounted for only 1.9%. Users were more explicit through positive inteactions such as liking or sharing, rather than negative actions such as quick skipping or disliking a video.
+
+Implicit engagement showed greater variance. On average, users watched 46.8% of each video. Of all views, 29.1% were fully watched, only 9.1% were replayed, while 20.7% were skipped within the first 3 seconds. Only 2.9% of viewings included a positive explicit action.
+
+```{r fig-actions, fig.height=2.5, fig.cap="Distribution of all explicit actions."}
+
+#all plots are copied from the '440 final analysis and plots' R file whereI did all #explotarity EDA ground work 
+
+explicit_inter = clean |> distinct(user_id, pid, exposed_time, .keep_all = TRUE) |>
+  group_by(user_id) |> 
+  summarise(
+    likes = sum(cvm_like), 
+    comments = sum(comment), 
+    follows = sum(follow),
+    saves = sum(collect), 
+    shares = sum(forward), 
+    dislikes = sum(hate), 
+    .groups = "drop") |>
+  pivot_longer(-user_id, names_to = "action", values_to = "count")
+
+yes_engaged =explicit_inter |> group_by(action) |> 
+  summarise(total = sum(count)) |>
+  mutate(pct_of_actions = round(100*total/sum(total),1)) |> 
+  arrange(desc(total))
+
+ggplot(yes_engaged, aes(x = pct_of_actions, y = reorder(action, pct_of_actions))) +
+  geom_col(fill = "dodgerblue4") +
+  geom_text(aes(label = paste0(pct_of_actions, "%")), hjust = -0.15, size = 3.5) +
+  scale_x_continuous(expand = expansion(mult = c(0, 0.12))) +
+  labs(x = NULL, y = NULL) +
+  theme_minimal() +
+  theme(panel.grid = element_blank())
+```
+
+### Engagement by gender
+
+Men and women watched videos in almost the same way. Welch t-tests found no significant gender difference in completion, finish or replay rates. Largest differentiating factor was in quick skips, where women skipped 22.8% of videos within 3 seconds, compared to 21.2% for men (p = 0.004). Aditionally, women were slightly more likely to take any explicit action ( p = 0.048). Testing each explicit action separately showed that the difference stems from women liking and saving more video than men. Shares had a non-material difference, while comments , follows and dislikes did not differ at all.
+
+```{r fig-gender, fig.height= 2.5,fig.cap="Gender and Age User Demographic" }
+users |> count(age_group, gender) |> ggplot(aes(x = n, y = age_group, fill = gender)) + 
+  geom_col(position = position_dodge2(reverse = TRUE), key_glyph = "point") +
+  labs(x = "Users", y = "Age Group", fill = "Gender", title = "Men outnumber women in every age group" )+ 
+  theme_minimal(base_family = "serif") +
+  theme(panel.grid = element_blank(),legend.position ="top", 
+        plot.title = element_text(face ="bold"),
+        legend.justification = "left",
+        legend.location = "plot",
+        plot.title.position = "plot",
+        legend.margin = margin(0, 0, 0, 0),
+        legend.box.spacing = unit(4, "pt"))+
+  scale_fill_manual(values = c(F = "darkred",M ="dodgerblue4"),labels = c(F ="Women", M ="Men")) +
+  guides(fill = guide_legend(override.aes = list(shape = 21, size = 5, colour = NA)))
+```
+
+### Engagement by age
+
+Age had the strongest relationship with implicit engagement out of any demographic factors. One way ANOVAs found significant differences across age groups in completion, finish rate, replay rate and quick skips (p \< 0.001). Tukey's pariwise comparisons showed that the differences came from users \< 50 v.s. users $\geq$ 50. Volunteers 50 and older replayed about 40% more videos than younger users and skipped fewer. Explicit engagement showed no comparable pattern.
+
+```{r fig-age, fig.height= 2.5, fig.cap="Average engagement per user by age group."}
+user_eng |> group_by(age_group) |> summarise(across(c(completion, quick_skip, replayed, any_action), mean)) |>
+  pivot_longer(-age_group, names_to = "metric", values_to = "rate") |>
+  mutate(metric = factor(metric,
+                         levels = c("completion", "quick_skip", "replayed", "any_action"),
+                         labels = c("Avg. completion", "Quick skip", "Replayed", "Any explicit engagement"))) |>
+  ggplot(aes(x = age_group, y = rate, group = metric)) +
+  geom_line(color = "dodgerblue4") +
+  geom_point(color = "dodgerblue2") +
+  facet_wrap(~ metric, nrow = 2, scales = "free_y") + scale_y_continuous(labels = scales::percent) +
+  labs(x = "Age group", y = NULL) +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 50, hjust = 1))
+```
+
+### Engagement by location
+
+Location was related to engagement, but more weakly than age. Since first-tier cities had the youngest users with third and fourth tier cities having the oldest, location effects were tested both alone and with age being held constant.
+
+Second-tier cities showed the highest completion and replay rates, and first-tier cities the lowest. After controlling for age, city tier remained a significant predictor of completion and replay rate. Its association with finish rate and quick skips was weak, and it was unrelated to explicit actions.
+
+Rural and town users engaged more fully than urban users on every implicit variable. Community type remained significant after controlling for age for completion and quick skips, with weaker effects on finish and replay rates.
+
+Location factors were not related to explicit actions. Community type was unknown for about 36% of users, so these results are based on the 4,238 users with a recorded type.
+
+```{r fig-location, fig.height= 2.5, fig.cap="Average engagement per user by city tier."}
+user_city |>
+  group_by(city_level) |> summarise(across(c(completion, quick_skip, replayed, any_action), mean)) |>
+  pivot_longer(-city_level, names_to = "metric", values_to = "rate") |>
+  mutate(metric = factor(metric,
+                         levels = c("completion", "quick_skip", "replayed", "any_action"),
+                         labels = c("Avg. completion", "Quick skip", "Replayed", "Any explicit engagement"))) |>
+  ggplot(aes(x = city_level, y = rate, group = metric)) +
+  geom_line(color = "dodgerblue4") +
+  geom_point(color = "dodgerblue2") +
+  facet_wrap(~ metric, nrow = 2, scales = "free_y") + scale_y_continuous(labels = scales::percent) +
+  labs(x = "City tier", y = NULL) +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 50, hjust = 1))
+```
+
+\newpage
+
+### Filter bubble
+
+The filter bubble was measured as the share of the 36 top-level categories every user saw. Users who took at least one explicit action saw a wider range of content than users who never interacted. It's crucial to mention that they also watched about twice as many videos.
+
+A regression of filter bubble ratios on log(videos watched) and interaction status (active/passive users) showed that viewing volume was the dominant factor. Doubling the number of videos watched was associated with seeing roughly 3 more categories. Holding views constant, users who never interacted saw only about a fifth of a category less. Figure 4 demonstrates how among users who watched a similar number of videos, those who interacted and those who never did saw nearly identical shares of the categories.
+
+```{r tab-bubble}
+bubble_users |> mutate(views_group = cut(views, breaks = c(0, 10, 20, 40, Inf),
+                                         labels = c("1-10", "11-20", "21-40", "41+"))) |>
+  group_by(views_group, group) |>
+  summarise(users = n(), median_bubble = round(median(filter_bubble), 3), .groups = "drop") |>
+  knitr::kable(caption = "Median share of the 36 categories seen, by viewing volume and interaction status.",
+               col.names = c("Videos watched", "Group", "Users", "Median share"))
+```
+
+## Discussion
+
+### Major takeaways
+
+Short-form content engagement is measured though explicit interaction with the platform's interface (like, save, share) and implicit interactions (contingent on watch time). It's evident that engagement patterns for Kuaishou users hinge on their views rather than physical interactions. Only 22.4% of users take any actions, with likes dominating over half of those interactions. Viewers were more eager to contribute positive engagement (likes, shares, comments) rather than negative(dislike, quick skip). Implicit engagement yielded more demographic differences, most notably by age and location. Users 50 and older watched, finished, and replayed more videos while skipping less than younger users. A proposed explanation of this result could be the content itself that may appeal more to mature audiences, or a greater avaliability to participate in this study. It's also important to note that volunteers 50 and older made up over half of the user population.
+
+Controlled for age, location also had a contributing effect to user engagement. Rural and smaller town users tended to complete and replay more video than residents of first-tier and greater metropolitan region residents. Gender has the smallest effect on engagement, with men and women consuming content nearly identically. The small difference came from women skipping more videos, while also saving and liking more of them. In a long term, recommendation-algorithm based study, this behavioral pattern would suggest a more selective, curated viewing approach. The filter bubble did not yield any contribution to user engagement, especially when controlled for view size. A week of interactions may not be long enough to demonstrate the robust personalization features of the platform, as such the content shown was identical to users despite their interactions with it. Lastly, it's important to acknowledge that with 6,654 volunteers, significance level of factor quickly rises, and the difference between user engagement may exist outside of the narrowing demographic categories.
+
+### Recommendations
+
+For platform creators and researchers, this project recommends paying more attention to implicit interactions, as explicit user engagement is rare. Positive and negative engagement splits would also be recommended to be weighted differently in an algorithm, as users are more eager to engage positively rather than negatively with the platform. Advertisers and creators might be interested in targeting rural users and those older than 50, who demonstrated largest viewer attention rates. Volunteers 50 and older made up over half of the sample, which may contribute to the over saturation of their interests on this platform. Filter bubble effect was not visible in this week-long study, and variety in the consumed content directly related to time spent on the platform rather than user interactions. Future short-form content studies should consider imitating real life response-based recommendation algorithms more closely.
+
+### Future directions
+
+A large oversight of this study is the limited age range of its participants, which excludes children and teenagers. Additionally, the provided data largely consistent of Northern Chinese volunteers, reflecting possibly localized interests and behavioral patterns. A future study comprised of international users with a wider span of age ranges would be beneficial to user engagement research. An additional feature of a short-form video platform data set could include the monetization, education or entertainments categorization of content to further measure engagement not just on topics, but intended purpose of the videos. Reactive recommendation algorithms should also be implemented into future experimentation design to account for real-life allure of short-form video platforms. The length of the study should be extended beyond a week to observe trend, seasonality and engagement changes.
+
+## References
+
+“Choosing a Statistical Test: A Cheat Sheet.” *Lee Hulbert-Williams*, <https://leehw.com/crib-sheets/statistical-test-cheat-sheet/.> Accessed 5 Dec. 2026.
+
+Manet Creative. “The 3-Second Rule: Designing for the Human Attention Span.” *Independent Creative Agency \| Manet*, 24 Nov. 2025, <https://manet.agency/blogs/news-insights/the-3-second-rule-how-smart-web-design-captures-human-attention.> Accessed 4 Dec. 2026.
+
+Pariser, Eli. *The Filter Bubble: What the Internet Is Hiding From You*. Penguin Press, 2011.
+
+Ponsford, Dominic. “How Tiktok Inspired the New York Times Vertical Video Strategy.” Press Gazette, 6 Nov. 2025, <https://pressgazette.co.uk/publishers/broadcast/how-tiktok-inspired-the-new-york-times-vertical-video-strategy/.> Accessed 3 Dec. 2026.
+
+Sevilla, Gadjo. “Vertical, Short-Form Video’s Next Growth Phase Spans Streaming, Shopping, and Social.” Emarketer, 25 Sept. 2026, <https://www.emarketer.com/content/vertical--short-form-video-s-next-growth-phase-spans-streaming--shopping--social.> Accessed 3 Dec. 2026.
+
+Shang, Yu, et al. “A Large-Scale Dataset With Behavior, Attributes, and Content of Mobile Short-Video Platform.” *Companion Proceedings of the ACM on Web Conference 2025*, ACM, May 2025, pp. 793–96, <https://doi.org/10.1145/3701716.3715296.>
